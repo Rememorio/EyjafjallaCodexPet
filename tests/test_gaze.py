@@ -6,7 +6,7 @@ from statistics import mean
 import sys
 import unittest
 
-from PIL import Image
+from PIL import Image, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -23,6 +23,16 @@ class GazeTests(unittest.TestCase):
 
     def test_all_directions_share_body_and_neutral_scale(self):
         validate_gaze_geometry(self.sheet)
+
+    def test_gaze_keeps_the_interior_of_the_head_opaque(self):
+        # Leave three pixels around contours free for motion and antialiasing.
+        head = (0, 0, 192, 96)
+        neutral = frame(self.sheet, 0, 6).crop(head).getchannel("A")
+        interior = neutral.filter(ImageFilter.MinFilter(7)).point(lambda a: 255 if a == 255 else 0)
+        for index in range(16):
+            with self.subTest(degrees=index * 22.5):
+                alpha = frame(self.sheet, 9 + index // 8, index % 8).crop(head).getchannel("A")
+                self.assertEqual(sum(alpha.histogram(mask=interior)[:250]), 0)
 
     def test_repeated_chin_seam_in_every_direction_is_rejected(self):
         for index in range(16):

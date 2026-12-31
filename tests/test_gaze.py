@@ -1,6 +1,8 @@
 """Gaze must preserve body pixels and head scale, even with a stable outer box."""
 
+import math
 from pathlib import Path
+from statistics import mean
 import sys
 import unittest
 
@@ -21,6 +23,36 @@ class GazeTests(unittest.TestCase):
 
     def test_all_directions_share_body_and_neutral_scale(self):
         validate_gaze_geometry(self.sheet)
+
+    def test_repeated_chin_seam_in_every_direction_is_rejected(self):
+        for index in range(16):
+            x, y = index % 8 * 192, (9 + index // 8) * 208
+            self.sheet.paste((125, 75, 70, 255), (x + 70, y + 107, x + 118, y + 110))
+        with self.assertRaisesRegex(AssertionError, "Gaze chin seam: 9/0"):
+            validate_gaze_face_continuity(self.sheet)
+
+    def test_iris_motion_points_into_each_cursor_sector(self):
+        def eye_midpoint(tile):
+            eyes = []
+            for start in (60, 93):
+                iris = []
+                for y in range(72, 104):
+                    for x in range(start, start + 33):
+                        r, g, b, a = tile.getpixel((x, y))
+                        if a >= 240 and b >= g and r > max(90, 1.8 * b):
+                            iris.append((x, y))
+                self.assertTrue(iris, "Missing red iris")
+                eyes.append(tuple(map(mean, zip(*iris))))
+            # Weight the two eyes equally even when a lid partially covers one.
+            return tuple(map(mean, zip(*eyes)))
+
+        cx, cy = eye_midpoint(frame(self.sheet, 0, 6))
+        for index in range(16):
+            with self.subTest(degrees=index * 22.5):
+                x, y = eye_midpoint(frame(self.sheet, 9 + index // 8, index % 8))
+                self.assertGreater(math.hypot(x - cx, y - cy), 2)
+                angle = math.degrees(math.atan2(x - cx, cy - y))
+                self.assertLess(abs(math.remainder(angle - index * 22.5, 360)), 11.25)
 
     def test_body_change_inside_unchanged_silhouette_is_rejected(self):
         tile = frame(self.sheet, 9, 0)

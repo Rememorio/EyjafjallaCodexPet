@@ -74,12 +74,19 @@ def validate_gaze_face_continuity(sheet):
         # irises, pink-brown hair and costume. Include eye whites so a natural
         # change in visible sclera cannot masquerade as a change in face size.
         points = []
-        for y in range(62, 112):
-            for x in range(54, 138):
+        chin_widths = [0] * 5
+        # The white horn tips otherwise pull the measured face back to center.
+        for y in range(70, 112):
+            for x in range(60, 130):
                 r, g, b, a = tile.getpixel((x, y))
                 if a > 128 and r > 235 and g > 205 and b > 180 and 0 <= r - g < 50 and -5 < g - b < 45:
                     points.append((x, y))
+                    if y >= 107 and 70 <= x < 118:
+                        chin_widths[y - 107] += 1
         assert len(points) >= 200, f"Missing gaze face: {row}/{col}"
+        # A second chin at the body join can be identical in all 16 poses.
+        for above, below in zip(chin_widths, chin_widths[1:]):
+            assert below <= above + 8, f"Gaze chin seam: {row}/{col}"
         faces.append((len(points), sum(x for x, _ in points) / len(points), sum(y for _, y in points) / len(points)))
     # Include both row boundaries and the closing 337.5° -> 0° transition.
     for index, (first, second) in enumerate(zip(faces, faces[1:] + faces[:1])):
